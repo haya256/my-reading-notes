@@ -1,0 +1,12 @@
+{
+  "name": "my-reading-notes",
+  "subject": "読書",
+  "owner_org": "各書籍の著者・出版社",
+  "support_name": "国立国会図書館サーチ",
+  "support_url": "https://ndlsearch.ndl.go.jp/",
+  "description": "読んだ本の要点と感想をまとめた、自分用の読書メモ",
+  "github": "haya256/my-reading-notes",
+  "author": "haya256",
+  "template_repo": "haya256/my-notes-template",
+  "is_template": false
+}
