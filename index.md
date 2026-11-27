@@ -34,6 +34,7 @@ permalink: /
 | 記事 | 内容 |
 |---|---|
 | [月島くんの殺し方 1巻](docs/01-tsukishima-kun-no-koroshikata-1.md) | 藤原ヒロのラブコメ漫画(白泉社・花とゆめCOMICS)の1巻 |
+| [スターアーサー伝説](docs/02-star-arthur-densetsu.md) | T&Eソフトのアドベンチャーゲーム3部作と、そのオーディオドラマ『オーディオシネマ スターアーサー伝説』 |
 
 <!-- toc:end -->
 
