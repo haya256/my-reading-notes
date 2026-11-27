@@ -92,6 +92,7 @@ claude
 |---|---|
 | `docs/01-tsukishima-kun-no-koroshikata-1.md` | 藤原ヒロのラブコメ漫画(白泉社・花とゆめCOMICS)の1巻 |
 | `docs/02-star-arthur-densetsu.md` | T&Eソフトのアドベンチャーゲーム3部作と、そのオーディオドラマ『オーディオシネマ スターアーサー伝説』 |
+| `docs/03-murder-on-the-orient-express.md` | アガサ・クリスティーの名探偵ポアロもの(早川書房・クリスティー文庫、山本やよい訳) |
 
 <!-- toc:end -->
 
