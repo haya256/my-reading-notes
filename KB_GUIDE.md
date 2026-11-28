@@ -293,8 +293,17 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 
 `python3 notes.py preview` で、公開サイトと同じ見た目のサイトを手元で動かします。非公開の記事(`private/`)も、メニューと検索に入ります。表示される URL(例:`http://127.0.0.1:4000/<リポジトリ名>/`)をブラウザで開きます。止めるときは Ctrl+C。
 
-- **必要なもの**:Ruby と bundler。rbenv なら、そのフォルダで `rbenv local <版>` を実行する。できる `.ruby-version` は PC ごとの設定なので、`.gitignore` に入れる
-- **ネット**:テーマを GitHub から取ってくるので、つながっている必要がある
+**前提となる環境**(PC に用意されていないと動かない。`notes.py` は Ruby などを入れない)
+
+| 必要なもの | 内容 |
+|---|---|
+| Ruby と bundler | `ruby` と `bundle` のコマンドが、そのフォルダで動くこと。確かめたのは Ruby 3.3 |
+| C コンパイラと make | 最初の `bundle install` で、部品の一部(`eventmachine` など)をその場でコンパイルするため |
+| ネット | 部品を入れるときと、テーマを GitHub から取ってくるとき |
+
+- 動くのを確かめた環境は、WSL(Linux)と rbenv の Ruby 3.3 だけ。Mac・Windows では未確認
+- rbenv を使うなら、そのフォルダで `rbenv local <版>` を実行する。できる `.ruby-version` は PC ごとの設定なので、`.gitignore` に入れる
+- 前提の環境がなくても、`preview` 以外のコマンドと、非公開の記事のしくみ(`private/`)は Python だけで動く
 - **部品(gem)**:最初の1回だけ `bundle install` で入れる。入れ先は Ruby の中(rbenv なら `~/.rbenv`)で、リポジトリには入れない
 - **一時フォルダ**:Gemfile・設定・作ったサイト・キャッシュは `/tmp/kb-preview-<name>/` に置く。リポジトリにはファイルを足さない(直下に Gemfile を置くと、GitHub Pages のビルドに影響するおそれがあるため)
 - 手元のサイトは Jekyll 4 で作る。GitHub Pages(Jekyll 3)と、細かいところが違うことがある

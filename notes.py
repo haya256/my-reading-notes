@@ -406,7 +406,7 @@ def build_manage_block(conf):
 | `python3 notes.py new SLUG タイトル [説明]` | テンプレートから新しい記事を作り、目次にも追加する(`--public` / `--private` で公開・非公開を選べる) |
 | `python3 notes.py publish ファイル` | 非公開の記事(`private/`)を公開する(`docs/` へ移す) |
 | `python3 notes.py unpublish ファイル` | 公開の記事(`docs/`)を非公開にする(`private/` へ移す。GitHub に出なくなる) |
-| `python3 notes.py preview` | 非公開の記事も入ったサイトを手元で動かして、ブラウザで見る(Ruby が必要。Ctrl+C で止める) |
+| `python3 notes.py preview` | 非公開の記事も入ったサイトを手元で動かして、ブラウザで見る(Ctrl+C で止める)。**Ruby などの環境が PC にないと動かない**(前提は KB_GUIDE.md の「手元で見る」) |
 | `python3 notes.py verify ファイル 値` | 記事の `verified` を変えて、`checked` を今日の日付にする |
 | `python3 notes.py update` | テンプレートから共通の部分(`notes.py` など)の最新版を取りこむ |
 
@@ -990,6 +990,7 @@ def cmd_preview(args):
         print("  rbenv local <版>   (このフォルダだけ。.ruby-version ができるので .gitignore に入れる)")
         print("  rbenv global <版>  (PC 全体)")
         print("入っている版は rbenv versions で見られます。")
+        print("前提となる環境は KB_GUIDE.md の「手元で見る(非公開の記事も入る)」にあります。")
         return 1
 
     # Gemfile・設定・作ったサイト・キャッシュは一時フォルダに置く(リポジトリの容量を増やさない。
@@ -1008,7 +1009,8 @@ def cmd_preview(args):
     if subprocess.run(["bundle", "check"], cwd=ROOT, env=env, capture_output=True).returncode != 0:
         print("Jekyll などの部品を入れます(最初の1回だけ。少し時間がかかります)...", flush=True)
         if subprocess.run(["bundle", "install", "--quiet"], cwd=ROOT, env=env).returncode != 0:
-            print("エラー: bundle install に失敗しました。")
+            print("エラー: bundle install に失敗しました。C コンパイラと make があるか、ネットにつながっているかを確かめてください")
+            print("(KB_GUIDE.md の「手元で見る(非公開の記事も入る)」の前提となる環境)。")
             return 1
 
     _, repo = github_parts(conf)
