@@ -201,6 +201,7 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 | `python3 notes.py new SLUG タイトル [説明] [--public / --private]` | 記事を作る。番号・`nav_order`・`checked` は自動。置き場所は `_data/kb.json` の `new_private` で決まり、`--public` / `--private` でその記事だけ変えられる |
 | `python3 notes.py publish ファイル` | 非公開の記事を公開する(`private/` → `docs/`)。目次も作り直す |
 | `python3 notes.py unpublish ファイル` | 公開の記事を非公開にする(`docs/` → `private/`)。git の管理から外し、目次も作り直す |
+| `python3 notes.py preview [--port N]` | 非公開の記事も入ったサイトを手元で動かす(「10. サイト」の「手元で見る」) |
 | `python3 notes.py verify ファイル 値` | `verified` を変え、`checked` を今日にする |
 | `python3 notes.py init --name … --subject … --owner-org … --support-url … --github … [--private-default]` | テンプレートのコピーを notes として始める。`--private-default` で新しい記事を非公開から始める |
 | `python3 notes.py update [--from 場所] [--diff] [--yes] [--force]` | テンプレートから共通の部分を取りこむ。`--from` を省くと `_data/kb.json` の `template_repo`(GitHub)から |
@@ -287,6 +288,16 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 - 有効にする:`gh api -X POST repos/<ユーザー名>/<リポジトリ名>/pages -f "source[branch]=main" -f "source[path]=/"`
 - テーマは [Just the Docs](https://just-the-docs.com/)(`_config.yml` で版を固定)
 - ビルドの結果:`gh api repos/<ユーザー名>/<リポジトリ名>/pages/builds/latest`(`status` が `built` なら成功、`errored` なら `error.message` を見る)
+
+### 手元で見る(非公開の記事も入る)
+
+`python3 notes.py preview` で、公開サイトと同じ見た目のサイトを手元で動かします。非公開の記事(`private/`)も、メニューと検索に入ります。表示される URL(例:`http://127.0.0.1:4000/<リポジトリ名>/`)をブラウザで開きます。止めるときは Ctrl+C。
+
+- **必要なもの**:Ruby と bundler。rbenv なら、そのフォルダで `rbenv local <版>` を実行する。できる `.ruby-version` は PC ごとの設定なので、`.gitignore` に入れる
+- **ネット**:テーマを GitHub から取ってくるので、つながっている必要がある
+- **部品(gem)**:最初の1回だけ `bundle install` で入れる。入れ先は Ruby の中(rbenv なら `~/.rbenv`)で、リポジトリには入れない
+- **一時フォルダ**:Gemfile・設定・作ったサイト・キャッシュは `/tmp/kb-preview-<name>/` に置く。リポジトリにはファイルを足さない(直下に Gemfile を置くと、GitHub Pages のビルドに影響するおそれがあるため)
+- 手元のサイトは Jekyll 4 で作る。GitHub Pages(Jekyll 3)と、細かいところが違うことがある
 
 | ファイル | 内容 | 分類 |
 |---|---|---|

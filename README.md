@@ -110,6 +110,7 @@ claude
 | `python3 notes.py new SLUG タイトル [説明]` | テンプレートから新しい記事を作り、目次にも追加する(`--public` / `--private` で公開・非公開を選べる) |
 | `python3 notes.py publish ファイル` | 非公開の記事(`private/`)を公開する(`docs/` へ移す) |
 | `python3 notes.py unpublish ファイル` | 公開の記事(`docs/`)を非公開にする(`private/` へ移す。GitHub に出なくなる) |
+| `python3 notes.py preview` | 非公開の記事も入ったサイトを手元で動かして、ブラウザで見る(Ruby が必要。Ctrl+C で止める) |
 | `python3 notes.py verify ファイル 値` | 記事の `verified` を変えて、`checked` を今日の日付にする |
 | `python3 notes.py update` | テンプレートから共通の部分(`notes.py` など)の最新版を取りこむ |
 

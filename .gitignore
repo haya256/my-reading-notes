@@ -26,3 +26,6 @@ data/
 
 # 非公開の記事(GitHub に出さない。KB_GUIDE.md の「公開と非公開」)
 private/
+
+# rbenv の Ruby の版(PC ごとの設定。notes.py preview で使う)
+.ruby-version

@@ -12,6 +12,7 @@
     python3 notes.py new SLUG TITLE [SUMMARY]         テンプレートから新しい記事を作る(--public / --private で置き場所を選ぶ)
     python3 notes.py publish FILE                     非公開の記事(private/)を公開する(docs/ へ移す)
     python3 notes.py unpublish FILE                   公開の記事(docs/)を非公開にする(private/ へ移す)
+    python3 notes.py preview [--port N]               非公開の記事も入ったサイトを、手元で動かして見る(Ruby が必要)
     python3 notes.py verify FILE VALUE                記事の verified を変え、checked を今日にする
     python3 notes.py init --name ... --subject ...    テンプレートのコピーを、新しい notes として始める
     python3 notes.py update [--from 場所] [--yes]      テンプレートから共通の部分の最新版を取りこむ
@@ -24,6 +25,7 @@ import datetime
 import difflib
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -50,6 +52,12 @@ REQUIRED = ["title", "summary", "keywords", "checked", "verified", "source"]
 # thirdparty も必須だが、空のリスト [] を許すので REQUIRED とは別に検査する
 VERIFIED_VALUES = ["実機", "一部実機", "ネットのみ"]
 STALE_DAYS = 180  # checked がこれより古ければ警告する
+
+# サイト(_config.yml)に出さないファイル
+SITE_EXCLUDE = ["README.md", "CLAUDE.md", "KB_GUIDE.md", "LICENSE", "notes.py", "kb-engine.json",
+                "pmo/", "config/", "data/", "private/", "Gemfile", "Gemfile.lock", "vendor/"]
+# preview で使う Jekyll のプラグイン(_config.yml の plugins と同じにする)
+SITE_PLUGINS = ["jekyll-remote-theme", "jekyll-relative-links", "jekyll-seo-tag"]
 
 TOC_START = "<!-- toc:start -->"
 TOC_END = "<!-- toc:end -->"
@@ -398,6 +406,7 @@ def build_manage_block(conf):
 | `python3 notes.py new SLUG タイトル [説明]` | テンプレートから新しい記事を作り、目次にも追加する(`--public` / `--private` で公開・非公開を選べる) |
 | `python3 notes.py publish ファイル` | 非公開の記事(`private/`)を公開する(`docs/` へ移す) |
 | `python3 notes.py unpublish ファイル` | 公開の記事(`docs/`)を非公開にする(`private/` へ移す。GitHub に出なくなる) |
+| `python3 notes.py preview` | 非公開の記事も入ったサイトを手元で動かして、ブラウザで見る(Ruby が必要。Ctrl+C で止める) |
 | `python3 notes.py verify ファイル 値` | 記事の `verified` を変えて、`checked` を今日の日付にする |
 | `python3 notes.py update` | テンプレートから共通の部分(`notes.py` など)の最新版を取りこむ |
 
@@ -489,6 +498,10 @@ def insert_ask_markers(text, heading, append_if_missing):
     return "\n".join(new)
 
 
+def yaml_list(items):
+    return "\n".join(f"  - {item}" for item in items)
+
+
 def build_site_config(conf):
     """GitHub Pages(Jekyll)の設定 _config.yml の全文。"""
     owner, repo = github_parts(conf)
@@ -502,9 +515,7 @@ baseurl: /{repo}
 
 remote_theme: just-the-docs/just-the-docs@v0.12.0
 plugins:
-  - jekyll-remote-theme
-  - jekyll-relative-links
-  - jekyll-seo-tag
+{yaml_list(SITE_PLUGINS)}
 
 relative_links:
   enabled: true
@@ -523,19 +534,7 @@ gh_edit_link: false
 
 # サイトに出さないファイル
 exclude:
-  - README.md
-  - CLAUDE.md
-  - KB_GUIDE.md
-  - LICENSE
-  - notes.py
-  - kb-engine.json
-  - pmo/
-  - config/
-  - data/
-  - private/
-  - Gemfile
-  - Gemfile.lock
-  - vendor/
+{yaml_list(SITE_EXCLUDE)}
 
 defaults:
   - scope:
@@ -939,6 +938,98 @@ def cmd_unpublish(args):
     return move_article(args.file, to_private=True)
 
 
+def preview_gemfile():
+    # jekyll-include-cache はテーマ(Just the Docs)が使う。GitHub Pages には最初から入っている
+    plugins = "\n".join(f'  gem "{name}"' for name in SITE_PLUGINS + ["jekyll-include-cache"])
+    return f"""# notes.py preview が作るファイル(一時フォルダに置く。リポジトリには入れない)
+source "https://rubygems.org"
+gem "jekyll", "~> 4.3"
+gem "webrick"
+group :jekyll_plugins do
+{plugins}
+end
+"""
+
+
+def preview_config(workdir):
+    """preview 用に _config.yml を上書きする設定。非公開の記事もサイトに入れる。"""
+    exclude = [item for item in SITE_EXCLUDE if item != "private/"] + ["private/_index.md"]
+    return f"""# notes.py preview が作るファイル(一時フォルダに置く。リポジトリには入れない)
+exclude:
+{yaml_list(exclude)}
+cache_dir: {json.dumps(str(workdir / "cache"))}
+# テーマ(Just the Docs)の Sass が出す、古い書き方の警告を出さない(サイトの見た目には関係ない)
+sass:
+  quiet_deps: true
+  silence_deprecations: [import, global-builtin, color-functions, slash-div]
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+  - scope:
+      path: docs
+    values:
+      layout: article
+  - scope:
+      path: private
+    values:
+      layout: article
+"""
+
+
+def cmd_preview(args):
+    conf = kb()
+    try:
+        ok = subprocess.run(["ruby", "-v"], cwd=ROOT, capture_output=True, text=True).returncode == 0
+    except FileNotFoundError:
+        ok = False
+    if not ok or shutil.which("bundle") is None:
+        print("エラー: Ruby(と bundler)が使えません。preview には Ruby が必要です。")
+        print("rbenv を使っているなら、このフォルダで次のどちらかを実行してから、もう一度試してください。")
+        print("  rbenv local <版>   (このフォルダだけ。.ruby-version ができるので .gitignore に入れる)")
+        print("  rbenv global <版>  (PC 全体)")
+        print("入っている版は rbenv versions で見られます。")
+        return 1
+
+    # Gemfile・設定・作ったサイト・キャッシュは一時フォルダに置く(リポジトリの容量を増やさない。
+    # リポジトリの直下に Gemfile を置くと GitHub Pages のビルドに影響するおそれもある)
+    workdir = Path(tempfile.gettempdir()) / f"kb-preview-{conf['name']}"
+    workdir.mkdir(exist_ok=True)
+    gemfile = workdir / "Gemfile"
+    if not gemfile.exists() or gemfile.read_text(encoding="utf-8") != preview_gemfile():
+        gemfile.write_text(preview_gemfile(), encoding="utf-8")
+    extra = workdir / "_config.preview.yml"
+    extra.write_text(preview_config(workdir), encoding="utf-8")
+
+    env = dict(os.environ, BUNDLE_GEMFILE=str(gemfile))
+    sys.stdout.flush()
+    # 部品(gem)は Ruby の中に入れる(BUNDLE_PATH は設定しない)。足りないときだけ入れる
+    if subprocess.run(["bundle", "check"], cwd=ROOT, env=env, capture_output=True).returncode != 0:
+        print("Jekyll などの部品を入れます(最初の1回だけ。少し時間がかかります)...", flush=True)
+        if subprocess.run(["bundle", "install", "--quiet"], cwd=ROOT, env=env).returncode != 0:
+            print("エラー: bundle install に失敗しました。")
+            return 1
+
+    _, repo = github_parts(conf)
+    url = f"http://127.0.0.1:{args.port}/{repo}/"
+    n_private = len(private_articles())
+    print()
+    print(f"手元でサイトを動かします: {url}")
+    print(f"  非公開の記事({n_private} 本)も、メニューと検索に入ります。このサイトは手元だけのもので、公開はされません")
+    print("  テーマを GitHub から取ってくるので、ネットにつながっている必要があります")
+    print("  止めるときは Ctrl+C")
+    print(flush=True)
+    cmd = ["bundle", "exec", "jekyll", "serve",
+           "--config", f"_config.yml,{extra}",
+           "--destination", str(workdir / "_site"),
+           "--host", "127.0.0.1", "--port", str(args.port)]
+    try:
+        return subprocess.run(cmd, cwd=ROOT, env=env).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
 def initial_readme(conf):
     s = conf["subject"]
     return f"""# {conf['name']}(自分用{s}メモ)
@@ -1232,6 +1323,10 @@ def main():
     p.add_argument("file", help="記事のファイル(例: docs/04-webhooks.md)")
     p.add_argument("value", help=" / ".join(VERIFIED_VALUES))
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("preview", help="非公開の記事も入ったサイトを、手元で動かして見る(Ruby が必要)")
+    p.add_argument("--port", type=int, default=4000, help="ポート番号(省略すると 4000)")
+    p.set_defaults(func=cmd_preview)
 
     p = sub.add_parser("init", help="テンプレートのコピーを、新しい notes として始める")
     p.add_argument("--name", required=True, help="リポジトリ名・サイトのタイトル(例: my-slack-notes)")
