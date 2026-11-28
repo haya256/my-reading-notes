@@ -23,3 +23,6 @@ config/
 
 # ユーザーデータ（非公開）
 data/
+
+# 非公開の記事(GitHub に出さない。KB_GUIDE.md の「公開と非公開」)
+private/

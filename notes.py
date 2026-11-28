@@ -9,7 +9,9 @@
     python3 notes.py check                            記事・自動で作る部分・共通の部分を検査する
     python3 notes.py sync                             README・index.md の決まった部分・目次・_config.yml を作り直す
     python3 notes.py toc                              sync と同じ(以前の名前)
-    python3 notes.py new SLUG TITLE [SUMMARY]         テンプレートから新しい記事を作る
+    python3 notes.py new SLUG TITLE [SUMMARY]         テンプレートから新しい記事を作る(--public / --private で置き場所を選ぶ)
+    python3 notes.py publish FILE                     非公開の記事(private/)を公開する(docs/ へ移す)
+    python3 notes.py unpublish FILE                   公開の記事(docs/)を非公開にする(private/ へ移す)
     python3 notes.py verify FILE VALUE                記事の verified を変え、checked を今日にする
     python3 notes.py init --name ... --subject ...    テンプレートのコピーを、新しい notes として始める
     python3 notes.py update [--from 場所] [--yes]      テンプレートから共通の部分の最新版を取りこむ
@@ -31,6 +33,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / "docs"
+# 非公開の記事の置き場所。.gitignore に入れるので、git にも GitHub にも出ない
+PRIVATE = ROOT / "private"
+PRIVATE_INDEX = PRIVATE / "_index.md"  # 非公開の記事の目次(手元の AI が探す用。sync が作る)
+GITIGNORE = ROOT / ".gitignore"
 README = ROOT / "README.md"
 INDEX = ROOT / "index.md"  # GitHub Pages のトップページ
 TEMPLATE = DOCS / "_template.md"
@@ -240,9 +246,69 @@ def yaml_syntax_problems(text):
     return problems
 
 
-def articles():
-    """docs/ の記事(_ で始まるファイルを除く)を番号順に返す。"""
-    return sorted(p for p in DOCS.glob("*.md") if not p.name.startswith("_"))
+def articles(include_private=False):
+    """公開の記事(docs/)を番号順に返す。include_private=True なら非公開の記事(private/)も入れる。
+
+    _ で始まるファイルは記事として扱わない。
+    """
+    dirs = [DOCS, PRIVATE] if include_private else [DOCS]
+    found = [p for d in dirs for p in d.glob("*.md") if not p.name.startswith("_")]
+    return sorted(found, key=lambda p: (p.name, p.parent != DOCS))
+
+
+def private_articles():
+    """非公開の記事(private/)を番号順に返す。"""
+    return sorted(p for p in PRIVATE.glob("*.md") if not p.name.startswith("_"))
+
+
+def is_private(path):
+    return path.parent == PRIVATE
+
+
+def find_article(arg):
+    """コマンドに渡された記事を探す。パスでも、ファイル名だけ(例: 04-webhooks.md)でもよい。"""
+    path = Path(arg)
+    if not path.is_absolute():
+        path = (Path.cwd() / path).resolve()
+    if path.exists():
+        return path
+    for d in (DOCS, PRIVATE):
+        candidate = d / Path(arg).name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def private_ignored():
+    """private/ が git の管理から外れているか。True / False、git で調べられなければ None。"""
+    try:
+        r = subprocess.run(["git", "check-ignore", "-q", "private/"], cwd=ROOT, capture_output=True)
+    except FileNotFoundError:
+        return None
+    if r.returncode in (0, 1):
+        return r.returncode == 0
+    return None
+
+
+def ensure_private_dir():
+    """private/ を作る。.gitignore に private/ がなければ書き足す(非公開の記事が GitHub に出ないように)。"""
+    lines = GITIGNORE.read_text(encoding="utf-8").splitlines() if GITIGNORE.exists() else []
+    if not any(line.strip() in ("private/", "/private/", "private", "/private") for line in lines):
+        text = GITIGNORE.read_text(encoding="utf-8") if GITIGNORE.exists() else ""
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += ("\n" if text else "") + "# 非公開の記事(GitHub に出さない。notes.py が足した)\nprivate/\n"
+        GITIGNORE.write_text(text, encoding="utf-8")
+        print(f"{rel(GITIGNORE)} に private/ を足しました(非公開の記事を GitHub に出さないため)。")
+    PRIVATE.mkdir(exist_ok=True)
+
+
+def git_tracked(path):
+    try:
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", str(path)], cwd=ROOT, capture_output=True)
+    except FileNotFoundError:
+        return False
+    return r.returncode == 0
 
 
 def load(path):
@@ -284,6 +350,18 @@ def build_index_toc():
     return "\n".join(lines)
 
 
+def build_private_index():
+    """private/_index.md(非公開の記事の目次)の全文。git に入らないので、手元の AI だけが読む。"""
+    lines = ["# 非公開の記事の目次", "",
+             "このフォルダは .gitignore に入っていて、GitHub には出ません。`python3 notes.py sync` が作るファイルです。手で直さないでください。", "",
+             "| ファイル | 内容 |", "|---|---|"]
+    for path in private_articles():
+        fm = load(path) or {}
+        summary = fm.get("summary") or fm.get("title") or ""
+        lines.append(f"| `{rel(path)}` | {summary} |")
+    return "\n".join(lines) + "\n"
+
+
 def build_ai_block(conf):
     """README の「AIへの指示」の中身。題材の名前だけが notes ごとに変わる。"""
     s = conf["subject"]
@@ -293,7 +371,8 @@ def build_ai_block(conf):
 
 1. 下の「目次」を見て、質問に関係しそうな記事を選ぶ
 2. 目次で見つからなければ `docs/` を `grep` でキーワード検索する(各記事の冒頭に `keywords` があります)
-3. 該当する記事を読んで回答する
+3. 手元に `private/` フォルダがあれば、そこにある非公開の記事も同じように探す(目次は `private/_index.md`。GitHub には出ていない記事です)
+4. 該当する記事を読んで回答する
 
 ### 回答のルール
 
@@ -316,7 +395,9 @@ def build_manage_block(conf):
 | `python3 notes.py status` | 記事の一覧を、`verified` と `checked` 付きで表示する(`--todo` で未確認の記事だけ、`--thirdparty` で外部サービスの記事だけ) |
 | `python3 notes.py check` | 記事の書き方、自動で作る部分、共通の部分が手で直されていないかを検査する |
 | `python3 notes.py sync` | README の決まった部分・目次、`index.md` の記事一覧と「AIに質問する使い方」、`_config.yml` を作り直す |
-| `python3 notes.py new SLUG タイトル [説明]` | テンプレートから新しい記事を作り、目次にも追加する |
+| `python3 notes.py new SLUG タイトル [説明]` | テンプレートから新しい記事を作り、目次にも追加する(`--public` / `--private` で公開・非公開を選べる) |
+| `python3 notes.py publish ファイル` | 非公開の記事(`private/`)を公開する(`docs/` へ移す) |
+| `python3 notes.py unpublish ファイル` | 公開の記事(`docs/`)を非公開にする(`private/` へ移す。GitHub に出なくなる) |
 | `python3 notes.py verify ファイル 値` | 記事の `verified` を変えて、`checked` を今日の日付にする |
 | `python3 notes.py update` | テンプレートから共通の部分(`notes.py` など)の最新版を取りこむ |
 
@@ -451,6 +532,7 @@ exclude:
   - pmo/
   - config/
   - data/
+  - private/
   - Gemfile
   - Gemfile.lock
   - vendor/
@@ -521,6 +603,8 @@ def generated(conf):
             text = updated
         result[path] = (text, problems)
     result[SITE_CONFIG] = (build_site_config(conf), [])
+    if PRIVATE.is_dir():
+        result[PRIVATE_INDEX] = (build_private_index(), [])
     return result
 
 
@@ -607,7 +691,7 @@ def cmd_status(args):
             version = version[:7] + ("(未コミットの変更あり)" if "+" in version else "")
         print(f"[{conf['name']} / テンプレート {conf['template_repo']} の版: {version}]")
     rows = []
-    for path in articles():
+    for path in articles(include_private=True):
         fm = load(path) or {}
         verified = fm.get("verified", "?")
         if args.todo and verified == "実機":
@@ -616,15 +700,15 @@ def cmd_status(args):
         if args.thirdparty and not thirdparty:
             continue
         extra = f"  [外部: {', '.join(thirdparty)}]" if thirdparty else ""
-        rows.append((path.name, verified, fm.get("checked", "?"), fm.get("title", "?") + extra))
+        rows.append((path.name, "非公開" if is_private(path) else "公開", verified, fm.get("checked", "?"), fm.get("title", "?") + extra))
     if not rows:
         print("該当する記事はありません。")
         return 0
     w0 = max(len(r[0]) for r in rows)
-    w1 = max(len(r[1]) for r in rows)
-    for name, verified, checked, title in rows:
+    w2 = max(len(r[2]) for r in rows)
+    for name, where, verified, checked, title in rows:
         # 全角文字を含むので、列ぞろえは目安
-        print(f"{name.ljust(w0)}  {verified.ljust(w1, '　')}  {checked}  {title}")
+        print(f"{name.ljust(w0)}  {where.ljust(3, '　')}  {verified.ljust(w2, '　')}  {checked}  {title}")
     return 0
 
 
@@ -635,7 +719,8 @@ def cmd_check(args):
     template = load(TEMPLATE) or {}
     phrase = notice_phrase(conf)
 
-    for path in articles():
+    private_names = {p.name for p in private_articles()}
+    for path in articles(include_private=True):
         name = rel(path)
         if not FILENAME_RE.match(path.name):
             errors.append(f"{name}: ファイル名は「2桁の番号-英小文字.md」にする(例: 06-voice-robotic.md)")
@@ -646,6 +731,9 @@ def cmd_check(args):
             names.add(num)
 
         text = path.read_text(encoding="utf-8")
+        if not is_private(path):
+            for target in sorted(set(re.findall(r"\]\((\d{2}-[a-z0-9-]+\.md)(?:#[^)]*)?\)", text)) & private_names):
+                warnings.append(f"{name}: 非公開の記事 {target} へのリンクがある(サイトではリンク切れになる)")
         fm = parse_frontmatter(text)
         if fm is None:
             errors.append(f"{name}: 冒頭に frontmatter(--- で囲んだ部分)がない")
@@ -697,6 +785,17 @@ def cmd_check(args):
             except ValueError:
                 errors.append(f"{name}: checked は YYYY-MM-DD 形式にする(今は「{checked}」)")
 
+    # 非公開の記事が GitHub に出ないか
+    if PRIVATE.is_dir():
+        if private_ignored() is False:
+            errors.append("private/: git の管理から外れていない(非公開の記事が GitHub に出てしまう)。.gitignore に private/ を足す")
+        try:
+            tracked = subprocess.run(["git", "ls-files", "private"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        except FileNotFoundError:
+            tracked = []
+        for f in tracked:
+            errors.append(f"{f}: 非公開の記事が git に入っている。git rm --cached {f} で外す")
+
     # 自動で作る部分
     for path, (expected, problems) in generated(conf).items():
         if problems:
@@ -722,7 +821,8 @@ def cmd_check(args):
     for e in errors:
         print(f"エラー: {e}")
     if not errors and not warnings:
-        print(f"OK: 記事 {len(articles())} 本、問題なし")
+        n_private = len(private_articles())
+        print(f"OK: 記事 {len(articles()) + n_private} 本(公開 {len(articles())}・非公開 {n_private})、問題なし")
     elif not errors:
         print(f"OK(注意 {len(warnings)} 件)")
     return 1 if errors else 0
@@ -750,12 +850,16 @@ def cmd_new(args):
     if not re.match(r"^[a-z0-9-]+$", args.slug):
         print("エラー: SLUG は英小文字・数字・ハイフンだけにする(例: voice-chat)")
         return 1
-    numbers = [int(p.name[:2]) for p in articles() if FILENAME_RE.match(p.name)]
+    conf = kb()
+    private = args.private if args.private is not None else bool(conf.get("new_private"))
+    numbers = [int(p.name[:2]) for p in articles(include_private=True) if FILENAME_RE.match(p.name)]
     num = max(numbers, default=0) + 1
-    path = DOCS / f"{num:02d}-{args.slug}.md"
+    path = (PRIVATE if private else DOCS) / f"{num:02d}-{args.slug}.md"
     if path.exists():
         print(f"エラー: {rel(path)} はすでにある")
         return 1
+    if private:
+        ensure_private_dir()
 
     text = TEMPLATE.read_text(encoding="utf-8")
     text = re.sub(r"^title: .*$", f"title: {args.title}", text, count=1, flags=re.M)
@@ -766,7 +870,7 @@ def cmd_new(args):
     text = re.sub(r"^verified: .*$", "verified: ネットのみ", text, count=1, flags=re.M)
     text = text.replace("# (記事タイトル)", f"# {args.title}", 1)
     path.write_text(text, encoding="utf-8")
-    print(f"{rel(path)} を作りました。")
+    print(f"{rel(path)} を作りました。" + ("(非公開。公開するときは python3 notes.py publish " + path.name + ")" if private else "(公開)"))
 
     cmd_sync(args)
     print("keywords・source などを書いたら、python3 notes.py check で確認してください。")
@@ -777,13 +881,8 @@ def cmd_verify(args):
     if args.value not in VERIFIED_VALUES:
         print(f"エラー: VALUE は {' / '.join(VERIFIED_VALUES)} のどれか")
         return 1
-    path = Path(args.file)
-    if not path.is_absolute():
-        path = (Path.cwd() / path).resolve()
-    if not path.exists():
-        # ファイル名だけ(例: 04-webhooks.md)でも受け付ける
-        path = DOCS / Path(args.file).name
-    if not path.exists():
+    path = find_article(args.file)
+    if path is None:
         print(f"エラー: {args.file} が見つからない")
         return 1
 
@@ -802,6 +901,43 @@ def cmd_verify(args):
 
 
 # ---------------------------------------------------------------- init
+
+def move_article(arg, to_private):
+    path = find_article(arg)
+    if path is None or path.parent not in (DOCS, PRIVATE) or path.name.startswith("_"):
+        print(f"エラー: {arg} が記事として見つからない(docs/ か private/ の記事を指定する)")
+        return 1
+    if is_private(path) == to_private:
+        print(f"{rel(path)} はもう{'非公開' if to_private else '公開'}です。")
+        return 0
+    dest = (PRIVATE if to_private else DOCS) / path.name
+    if dest.exists():
+        print(f"エラー: {rel(dest)} がすでにある")
+        return 1
+    if to_private:
+        ensure_private_dir()
+        if git_tracked(path):
+            subprocess.run(["git", "rm", "--cached", "-q", str(path)], cwd=ROOT, check=True)
+    path.rename(dest)
+    print(f"{rel(path)} → {rel(dest)} に移しました({'非公開' if to_private else '公開'}にしました)。")
+    cmd_sync(None)
+    print()
+    if to_private:
+        print("GitHub から消すには、コミットして push してください(過去の履歴には残ります)。")
+        print(f"  git add -A README.md index.md && git commit -m \"{dest.stem} を非公開にする\"")
+    else:
+        print("GitHub に出すには、コミットして push してください。")
+        print(f"  git add {rel(dest)} README.md index.md && git commit -m \"{dest.stem} を公開する\"")
+    return 0
+
+
+def cmd_publish(args):
+    return move_article(args.file, to_private=False)
+
+
+def cmd_unpublish(args):
+    return move_article(args.file, to_private=True)
+
 
 def initial_readme(conf):
     s = conf["subject"]
@@ -918,6 +1054,8 @@ def cmd_init(args):
         "template_repo": conf.get("template_repo", "haya256/my-notes-template"),
         "is_template": False,
     }
+    if args.private_default:
+        new_conf["new_private"] = True
     KB_JSON.parent.mkdir(exist_ok=True)
     KB_JSON.write_text(json.dumps(new_conf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{rel(KB_JSON)} を書きました。")
@@ -931,6 +1069,10 @@ def cmd_init(args):
     INDEX.write_text(initial_index(new_conf), encoding="utf-8")
     CLAUDE_MD.write_text(notes_claude_md(new_conf), encoding="utf-8")
     print("README.md・index.md・CLAUDE.md を、この notes 用に作りました。")
+
+    if args.private_default:
+        ensure_private_dir()
+        print("新しい記事は非公開(private/)から始めます。公開するときは python3 notes.py publish を使います。")
 
     write_lock(new_conf["template_repo"], args.template_commit, engine_files())
     print(f"{rel(LOCK)} を書きました(共通の部分の今の中身を記録)。")
@@ -1073,7 +1215,18 @@ def main():
     p.add_argument("slug", help="ファイル名の英語部分(例: voice-chat)")
     p.add_argument("title", help="記事のタイトル")
     p.add_argument("summary", nargs="?", help="目次に載せる一行の説明")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--public", dest="private", action="store_false", default=None, help="公開の記事(docs/)として作る")
+    g.add_argument("--private", dest="private", action="store_true", help="非公開の記事(private/)として作る")
     p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("publish", help="非公開の記事(private/)を公開する(docs/ へ移す)")
+    p.add_argument("file", help="記事のファイル(例: 04-webhooks.md)")
+    p.set_defaults(func=cmd_publish)
+
+    p = sub.add_parser("unpublish", help="公開の記事(docs/)を非公開にする(private/ へ移す)")
+    p.add_argument("file", help="記事のファイル(例: 04-webhooks.md)")
+    p.set_defaults(func=cmd_unpublish)
 
     p = sub.add_parser("verify", help="verified を変えて checked を今日にする")
     p.add_argument("file", help="記事のファイル(例: docs/04-webhooks.md)")
@@ -1090,6 +1243,7 @@ def main():
     p.add_argument("--author", help="著作権者の名前(省略すると GitHub のユーザー名)")
     p.add_argument("--description", help="サイトの説明(省略すると決まった文)")
     p.add_argument("--template-commit", help="元にしたテンプレートのコミットID(分かれば)")
+    p.add_argument("--private-default", action="store_true", help="新しい記事を非公開(private/)から始める(_data/kb.json の new_private)")
     p.add_argument("--force", action="store_true", help="すでに始めてある notes でも、作り直す")
     p.set_defaults(func=cmd_init)
 

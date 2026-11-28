@@ -38,6 +38,7 @@ exclude:
   - pmo/
   - config/
   - data/
+  - private/
   - Gemfile
   - Gemfile.lock
   - vendor/

@@ -198,9 +198,11 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 | `python3 notes.py status [--todo] [--thirdparty]` | 記事の一覧(`verified`・`checked`・外部サービス)と、取りこんだテンプレートの版 |
 | `python3 notes.py check` | 記事の書き方、自動で作る部分が最新か、共通の部分が手で直されていないか |
 | `python3 notes.py sync` | 自動で作る部分を作り直す(`toc` は同じコマンドの以前の名前) |
-| `python3 notes.py new SLUG タイトル [説明]` | 記事を作る。番号・`nav_order`・`checked` は自動 |
+| `python3 notes.py new SLUG タイトル [説明] [--public / --private]` | 記事を作る。番号・`nav_order`・`checked` は自動。置き場所は `_data/kb.json` の `new_private` で決まり、`--public` / `--private` でその記事だけ変えられる |
+| `python3 notes.py publish ファイル` | 非公開の記事を公開する(`private/` → `docs/`)。目次も作り直す |
+| `python3 notes.py unpublish ファイル` | 公開の記事を非公開にする(`docs/` → `private/`)。git の管理から外し、目次も作り直す |
 | `python3 notes.py verify ファイル 値` | `verified` を変え、`checked` を今日にする |
-| `python3 notes.py init --name … --subject … --owner-org … --support-url … --github …` | テンプレートのコピーを notes として始める |
+| `python3 notes.py init --name … --subject … --owner-org … --support-url … --github … [--private-default]` | テンプレートのコピーを notes として始める。`--private-default` で新しい記事を非公開から始める |
 | `python3 notes.py update [--from 場所] [--diff] [--yes] [--force]` | テンプレートから共通の部分を取りこむ。`--from` を省くと `_data/kb.json` の `template_repo`(GitHub)から |
 
 ---
@@ -209,8 +211,25 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 
 ### ファイル名
 
-- `docs/` に「2桁の番号-英小文字.md」(例:`06-voice-robotic.md`)。`notes.py new` が番号を付ける
+- `docs/`(公開)か `private/`(非公開)に「2桁の番号-英小文字.md」(例:`06-voice-robotic.md`)。`notes.py new` が番号を付ける。番号は `docs/` と `private/` で通し番号
 - `_` で始まるファイルは記事として扱わない(`_template.md` など)
+
+### 公開と非公開
+
+| 置き場所 | 公開・非公開 | GitHub・サイト |
+|---|---|---|
+| `docs/` | 公開 | 出る |
+| `private/` | 非公開 | 出ない(`.gitignore` に入っていて、git に入らない) |
+
+- 公開・非公開の切りかえは `publish` / `unpublish` で行う(ファイルを移して、目次を作り直す)。そのあとコミット・push すると GitHub に反映される
+- 公開をやめても、**過去の git の履歴には残る**。一度も公開したくない記事は、最初から非公開で作る
+- 新しい記事をどちらから始めるかは、notes ごとに `_data/kb.json` の `new_private` で決める(ふだんは公開から。書かなければ公開)
+- 非公開の記事は README・`index.md` の目次に出ない。かわりに `private/_index.md`(git に入らない)に目次ができ、手元の AI はそこから探す
+- 公開の記事から非公開の記事へのリンクは、サイトでリンク切れになる(`check` が注意を出す)
+- `private/` は GitHub にないので、**バックアップは自分で取る**。ほかの PC にも入らない
+- `private/` を作るとき、`.gitignore` に `private/` がなければ `notes.py` が書き足す。`check` は、`private/` が git の管理から外れていないとエラーにする
+
+> **AI への指示**:`publish` のあとの push は、記事が GitHub とサイトに出ることになるので、ユーザーの了解を得てから行ってください。
 
 ### frontmatter(記事の冒頭)
 
@@ -250,6 +269,7 @@ README の「使い方(人間向け)」と `index.md` の「AIに質問する使
 | `author` | 著作権者の名前 | `haya256` |
 | `template_repo` | 元にしたテンプレートのリポジトリ。`update` がここから取ってくる | `haya256/my-notes-template` |
 | `is_template` | テンプレートなら `true`、notes なら `false` | |
+| `new_private` | (省略できる)`true` なら、`new` で作る記事を非公開(`private/`)から始める。省略すると公開から | `true` |
 | `ask_example` | (省略できる)「AIに質問する使い方」に出す質問の例。省略すると「(聞きたいこと)」 | `Orbs ってなに？` |
 
 直したら `python3 notes.py sync`(`_config.yml` などに反映される)。
