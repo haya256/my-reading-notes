@@ -12,7 +12,7 @@ source:
   - https://ci.nii.ac.jp/ncid/BB07846685
   - https://honto.jp/ebook/pd_10169117.html
   - https://en.wikipedia.org/wiki/Tokatl%C4%B1yan_Hotels(トカトリアン・ホテルについて)
-  - 第5章「犯行」の始めまで読んだ(手元の本)
+  - 第6章「女？」の始めまで読んだ(手元の本)
 ---
 
 # オリエント急行の殺人
@@ -46,6 +46,7 @@ source:
 3. ポアロ、依頼をことわる
 4. 夜中の悲鳴
 5. 犯行
+6. 女？
 
 ## あらすじ(ネタバレなし)
 
