@@ -125,6 +125,7 @@ source:
 
 - 本の手がかり:アメリカ人の金持ちの紳士(登場人物のページ)/60歳ぐらい(第3章)
 - 補うこと:(未記入)
+- 作った画像:2026-11-30、SDXL Turbo(手元の GPU)で作った。最初(プロンプト `portrait of a wealthy American gentleman, about 60 years old, 1930s`)は身なりのいい普通の老紳士になり、ユーザーは「ちょっと違う。もっと悪役っぽく」「まだ甘い。悪そうな笑みを」と2回作り直した。プロンプト `portrait of a sinister wealthy American gentleman, about 60 years old, evil sly grin, wicked smirk, cold eyes, villain, 1930s`、seed 1 の画像を採用した(水玉の蝶ネクタイで、口のはしだけ上げた、目が笑っていない薄笑い)
 
 **メアリ・デブナム**
 
