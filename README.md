@@ -93,6 +93,7 @@ claude
 |---|---|
 | `docs/02-star-arthur-densetsu.md` | T&Eソフトのアドベンチャーゲーム3部作と、そのオーディオドラマ『オーディオシネマ スターアーサー伝説』 |
 | `docs/03-murder-on-the-orient-express.md` | アガサ・クリスティーの名探偵ポアロもの(早川書房・クリスティー文庫、山本やよい訳) |
+| `docs/04-kirawareru-yuuki.md` | 岸見一郎・古賀史健によるアドラー心理学の対話篇(ダイヤモンド社) |
 
 <!-- toc:end -->
 
